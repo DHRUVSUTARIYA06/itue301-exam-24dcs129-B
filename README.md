@@ -11,12 +11,21 @@ Open two terminals in the project root:
 
 ### 1. Start the Backend
 
-```bash
-cd Backend
-npm run dev
+Set `Backend/.env`:
+
+```
+PORT=5000
+CLIENT_URL=http://localhost:5173
+MONGO_URI=mongodb://127.0.0.1:27017/medislot
+JWT_SECRET=your_jwt_secret_here
 ```
 
-The API server listens on `http://localhost:5000` (health check at `GET /api/health`).
+```bash
+cd Backend
+node server.js
+```
+
+The API server listens on `http://localhost:5000` (health check at `GET /api/v1/health`).
 
 ### 2. Start the Frontend
 
@@ -110,3 +119,35 @@ Do not fabricate screenshots. Capture these from your own machine after `npm run
 3. Visit `http://localhost:5173/doctor`.
 4. Confirm authentication (unauthenticated users go to login).
 5. Confirm the DoctorPanel JavaScript file is fetched as its own request.
+
+
+## Exam Task 3 — Backend API, Authentication & Architecture
+
+### Authentication Instructions
+
+1. Register a patient account via `POST /api/v1/auth/register` with `name`, `email`, `password`, and `phone` (the server always assigns `role: "patient"` and hashes the password with `bcrypt`).
+2. Log in via `POST /api/v1/auth/login` with `email` and `password` to receive a signed JWT (`id` and `role`, valid for `1h`).
+3. Include the token in protected requests using the HTTP header:
+
+```
+Authorization: Bearer <token>
+```
+
+### API Endpoint Documentation (`/api/v1`)
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/register` | Public | Register a new patient (`name`, `email`, `password`, `phone`), returns `user` (no password) and `token` (`201`) |
+| `POST` | `/api/v1/auth/login` | Public | Verify credentials and return `user` and 1h JWT `token` (`200`) |
+| `GET` | `/api/v1/doctors` | Public | List all doctors (`200`) |
+| `PATCH` | `/api/v1/doctors/:id` | Doctor (`doctor` role) | Update doctor profile details (`200`) |
+| `POST` | `/api/v1/appointments` | Patient (`patient` role) | Validate input (`doctorId`, `date`, `timeSlot`, `visitType`), check slot conflicts (`409`), and book appointment (`201`) |
+| `GET` | `/api/v1/appointments/my` | Patient (`patient` role) | Fetch appointments belonging to the logged-in patient (`200`) |
+| `PATCH` | `/api/v1/appointments/:id/cancel` | Patient (owner only) | Verify ownership (`403` otherwise) and cancel the appointment (`200`) |
+| `PATCH` | `/api/v1/appointments/:id/status` | Doctor (`doctor` role) | Update an appointment's status (`200`) |
+
+### Richardson Maturity Model
+
+**Level: Level 2 (HTTP Verbs & Status Codes)**
+
+This API models distinct resources (`/auth`, `/doctors`, `/appointments`) and uses standard HTTP methods (`GET`, `POST`, `PATCH`) with semantic status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`). It does not include hypermedia links (`HATEOAS`) in responses, so it sits at Level 2 rather than Level 3.
