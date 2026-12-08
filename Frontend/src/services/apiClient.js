@@ -2,6 +2,12 @@ import { AUTH_STORAGE_KEY } from '../context/auth-context.js'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? ''
 
+export function resolveMediaUrl(path) {
+  if (!path) return ''
+  if (/^https?:\/\//i.test(path) || path.startsWith('data:')) return path
+  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`
+}
+
 export class ApiError extends Error {
   constructor(message, status, body) {
     super(message)
@@ -37,8 +43,9 @@ export async function apiRequest(path, options = {}) {
   const { skipAuth = false, token: explicitToken, headers: extraHeaders, ...rest } = options
   const token = skipAuth ? null : (explicitToken ?? readStoredToken())
 
+  const isFormData = typeof FormData !== 'undefined' && rest.body instanceof FormData
   const headers = {
-    ...(rest.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(rest.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...extraHeaders,
   }
 

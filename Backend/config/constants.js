@@ -20,4 +20,10 @@ export const APPOINTMENT_STATUSES = [
   'cancelled',
 ];
 
-export const USER_ROLES = ['patient', 'doctor'];
+export const STATUS_TRANSITIONS = {
+  booked: 'checked-in',
+  'checked-in': 'in-consultation',
+  'in-consultation': 'completed',
+};
+
+export const USER_ROLES = ['patient', 'doctor', 'admin'];

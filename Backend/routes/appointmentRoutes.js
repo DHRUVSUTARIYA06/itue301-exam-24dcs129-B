@@ -3,6 +3,7 @@ import {
   cancelAppointment,
   createAppointment,
   getMyAppointments,
+  submitAppointmentReview,
   updateAppointmentStatus,
 } from '../controllers/appointmentController.js';
 import { authGuard } from '../middleware/authGuard.js';
@@ -17,5 +18,6 @@ router.post('/', authorize('patient'), validateAppointment, createAppointment);
 router.get('/my', authorize('patient'), getMyAppointments);
 router.patch('/:id/cancel', authorize('patient'), cancelAppointment);
 router.patch('/:id/status', authorize('doctor'), updateAppointmentStatus);
+router.post('/:id/review', authorize('patient'), submitAppointmentReview);
 
 export default router;

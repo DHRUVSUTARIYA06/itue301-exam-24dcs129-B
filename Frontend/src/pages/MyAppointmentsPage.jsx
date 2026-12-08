@@ -13,7 +13,11 @@ import AppointmentCard from '../components/AppointmentCard.jsx'
 import Spinner from '../components/Spinner.jsx'
 import { useAuth } from '../context/auth-context.js'
 import { useToast } from '../context/toast-context.js'
-import { cancelAppointment, fetchMyAppointments } from '../services/medislotApi.js'
+import {
+  cancelAppointment,
+  fetchMyAppointments,
+  submitAppointmentReview,
+} from '../services/medislotApi.js'
 import { APPOINTMENT_STATUSES } from '../data/mockData.js'
 
 const LOAD_ERROR = 'Unable to load your appointments. Please try again.'
@@ -106,6 +110,41 @@ export default function MyAppointmentsPage() {
       const message =
         err instanceof Error ? err.message : 'Could not cancel the appointment.'
       toast.error('Cancellation failed', message)
+    }
+  }
+
+  const handleReview = async (appointment, payload) => {
+    try {
+      const { appointment: updated } = await submitAppointmentReview(
+        appointment.id,
+        payload,
+      )
+      setAppointments((current) =>
+        current.map((appt) =>
+          appt.id === appointment.id
+            ? {
+                ...appt,
+                rating: updated?.rating ?? payload.rating,
+                review: updated?.review ?? payload.review,
+                ratedAt: updated?.ratedAt ?? new Date().toISOString(),
+              }
+            : appt,
+        ),
+      )
+      toast.success(
+        'Review submitted',
+        `Thank you for rating ${appointment.doctorName}.`,
+      )
+    } catch (err) {
+      if (err?.status === 401) {
+        logout()
+        navigate('/', { replace: true })
+        return
+      }
+      const message =
+        err instanceof Error ? err.message : 'Could not submit your review.'
+      toast.error('Review failed', message)
+      throw err
     }
   }
 
@@ -227,7 +266,10 @@ export default function MyAppointmentsPage() {
               visitType={appt.visitType}
               status={appt.status}
               fee={appt.fee}
+              rating={appt.rating}
+              review={appt.review}
               onCancel={() => handleCancel(appt)}
+              onSubmitReview={(payload) => handleReview(appt, payload)}
             />
           ))}
         </div>

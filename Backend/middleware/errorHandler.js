@@ -18,7 +18,7 @@ export function globalErrorHandler(err, _req, res, _next) {
   } else if (err?.name === 'ValidationError') {
     statusCode = 400;
     const messages = Object.values(err.errors || {}).map((item) => item.message);
-    message = messages[0] || 'Validation failed.';
+    message = messages.length > 0 ? messages.join(' ') : 'Validation failed.';
   } else if (err?.code === 11000) {
     statusCode = 409;
     const field = Object.keys(err.keyPattern || {})[0];
@@ -35,6 +35,12 @@ export function globalErrorHandler(err, _req, res, _next) {
   } else if (err?.type === 'entity.parse.failed') {
     statusCode = 400;
     message = 'Malformed JSON request body.';
+  } else if (err?.name === 'MulterError') {
+    statusCode = 400;
+    message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'Image size must not exceed 5 MB.'
+        : err.message || 'File upload failed.';
   }
 
   if (statusCode >= 500) {

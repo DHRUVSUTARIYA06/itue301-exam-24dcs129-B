@@ -2,6 +2,12 @@ import mongoose from 'mongoose';
 
 const doctorSchema = new mongoose.Schema(
   {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      unique: true,
+      sparse: true,
+    },
     name: {
       type: String,
       required: [true, 'Doctor name is required.'],
@@ -21,6 +27,22 @@ const doctorSchema = new mongoose.Schema(
     isAvailable: {
       type: Boolean,
       default: true,
+    },
+    photoUrl: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    averageRating: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5,
+    },
+    totalRatings: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     experience: {
       type: Number,

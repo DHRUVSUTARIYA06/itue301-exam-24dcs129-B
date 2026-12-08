@@ -83,6 +83,12 @@ export const DEMO_ACCOUNTS = [
     password: 'doctor123',
     role: 'doctor',
   },
+  {
+    name: 'Clinic Admin',
+    email: 'admin@medislot.com',
+    password: 'admin123',
+    role: 'admin',
+  },
 ]
 
 export const SEED_APPOINTMENTS = [

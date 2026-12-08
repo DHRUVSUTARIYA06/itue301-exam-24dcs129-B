@@ -6,6 +6,7 @@ import Spinner from './components/Spinner.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import BookAppointmentPage from './pages/BookAppointmentPage.jsx'
 import MyAppointmentsPage from './pages/MyAppointmentsPage.jsx'
+import AdminPanel from './pages/AdminPanel.jsx'
 
 const DoctorPanel = lazy(() => import('./pages/DoctorPanel.jsx'))
 
@@ -27,7 +28,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<LoginPage />} />
 
-      <Route element={<ProtectedRoute />}>
+      <Route element={<ProtectedRoute role="patient" />}>
         <Route element={<AppLayout />}>
           <Route path="/book" element={<BookAppointmentPage />} />
           <Route path="/my-appointments" element={<MyAppointmentsPage />} />
@@ -44,6 +45,12 @@ export default function App() {
               </Suspense>
             }
           />
+        </Route>
+      </Route>
+
+      <Route element={<ProtectedRoute role="admin" />}>
+        <Route element={<AppLayout />}>
+          <Route path="/admin" element={<AdminPanel />} />
         </Route>
       </Route>
 

@@ -33,6 +33,11 @@ const userSchema = new mongoose.Schema(
       enum: USER_ROLES,
       default: 'patient',
     },
+    photoUrl: {
+      type: String,
+      default: '',
+      trim: true,
+    },
   },
   {
     timestamps: true,

@@ -3,9 +3,9 @@ import NavBar from './NavBar.jsx'
 
 export default function AppLayout() {
   return (
-    <div className="app-bg">
+    <div className="software-shell">
       <NavBar />
-      <main>
+      <main className="software-main">
         <Outlet />
       </main>
     </div>

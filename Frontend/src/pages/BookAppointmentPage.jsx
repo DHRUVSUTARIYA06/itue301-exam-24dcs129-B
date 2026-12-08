@@ -1,21 +1,27 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
   Building2,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   CircleAlert,
   ClipboardList,
   Clock,
   IndianRupee,
+  Info,
   MapPin,
-  Sparkles,
+  Search,
+  ShieldCheck,
+  Star,
   Stethoscope,
   Video,
+  Wallet,
 } from 'lucide-react'
 import { useToast } from '../context/toast-context.js'
-import { fetchDoctors, createAppointment } from '../services/medislotApi.js'
+import { createAppointment, fetchDoctors } from '../services/medislotApi.js'
 import { TIME_SLOTS, VISIT_TYPES } from '../data/mockData.js'
 import {
   formatCurrency,
@@ -25,20 +31,60 @@ import {
 } from '../utils/appointments.js'
 import Spinner from '../components/Spinner.jsx'
 
-const INITIAL_ERRORS = {}
+function formatSlotLabel(slot24) {
+  const [hStr, mStr] = String(slot24).split(':')
+  const h = Number(hStr)
+  const suffix = h >= 12 ? 'PM' : 'AM'
+  const h12 = h % 12 || 12
+  return `${String(h12).padStart(2, '0')}:${mStr} ${suffix}`
+}
+
+function getNext7Days() {
+  const days = []
+  const now = new Date()
+  for (let i = 0; i < 7; i += 1) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)
+    const yyyy = d.getFullYear()
+    const mm = String(d.getMonth() + 1).padStart(2, '0')
+    const dd = String(d.getDate()).padStart(2, '0')
+    const iso = `${yyyy}-${mm}-${dd}`
+    const weekday = d.toLocaleDateString('en-US', { weekday: 'short' })
+    const dayNum = String(d.getDate()).padStart(2, '0')
+    const month = d.toLocaleDateString('en-US', { month: 'short' })
+    days.push({ iso, weekday, dayLabel: `${dayNum} ${month}` })
+  }
+  return days
+}
+
+function formatSummaryDate(isoDate) {
+  if (!isoDate) return 'Not selected'
+  const [y, m, d] = isoDate.split('-').map(Number)
+  if (!y || !m || !d) return isoDate
+  const dt = new Date(y, m - 1, d)
+  const weekday = dt.toLocaleDateString('en-US', { weekday: 'short' })
+  const month = dt.toLocaleDateString('en-US', { month: 'short' })
+  return `${weekday}, ${String(d).padStart(2, '0')} ${month} ${y}`
+}
 
 export default function BookAppointmentPage() {
   const toast = useToast()
   const navigate = useNavigate()
+  const dateInputRef = useRef(null)
+
+  const upcomingDays = useMemo(() => getNext7Days(), [])
 
   const [doctors, setDoctors] = useState([])
   const [loadingDoctors, setLoadingDoctors] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+
   const [selectedDoctorId, setSelectedDoctorId] = useState('')
-  const [date, setDate] = useState('')
-  const [timeSlot, setTimeSlot] = useState('')
+  const [date, setDate] = useState(() => getNext7Days()[0].iso)
+  const [showCalendarInput, setShowCalendarInput] = useState(false)
+  const [timeSlot, setTimeSlot] = useState('09:00')
+  const [showAllSlots, setShowAllSlots] = useState(false)
   const [visitType, setVisitType] = useState('in-person')
-  const [errors, setErrors] = useState(INITIAL_ERRORS)
+  const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
   const [bookedAppointment, setBookedAppointment] = useState(null)
 
@@ -48,7 +94,8 @@ export default function BookAppointmentPage() {
       .then((list) => {
         if (!active) return
         setDoctors(list)
-        setSelectedDoctorId((current) => current || list[0]?.id || '')
+        const firstAvailable = list.find((d) => d.isAvailable) || list[0]
+        setSelectedDoctorId((current) => current || firstAvailable?.id || '')
         setLoadError('')
       })
       .catch((error) => {
@@ -65,10 +112,22 @@ export default function BookAppointmentPage() {
     }
   }, [])
 
+  const filteredDoctors = useMemo(() => {
+    const term = searchQuery.trim().toLowerCase()
+    if (!term) return doctors
+    return doctors.filter(
+      (doc) =>
+        doc.name.toLowerCase().includes(term) ||
+        doc.specialization.toLowerCase().includes(term),
+    )
+  }, [doctors, searchQuery])
+
   const selectedDoctor = useMemo(
     () => doctors.find((doctor) => doctor.id === selectedDoctorId) ?? null,
     [doctors, selectedDoctorId],
   )
+
+  const visibleSlots = showAllSlots ? TIME_SLOTS : TIME_SLOTS.slice(0, 5)
 
   const payableFee = selectedDoctor
     ? visitType === 'video'
@@ -89,7 +148,11 @@ export default function BookAppointmentPage() {
 
   const validate = () => {
     const next = {}
-    if (!selectedDoctorId) next.doctor = 'Please select a doctor.'
+    if (!selectedDoctorId) {
+      next.doctor = 'Please select a doctor.'
+    } else if (!selectedDoctor?.isAvailable) {
+      next.doctor = 'This doctor is currently unavailable. Please choose another doctor.'
+    }
     if (!date) {
       next.date = 'Please choose an appointment date.'
     } else if (isPastDate(date)) {
@@ -104,7 +167,7 @@ export default function BookAppointmentPage() {
     const nextErrors = validate()
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
-      toast.error('Missing details', 'Please complete the highlighted fields.')
+      toast.error('Cannot complete booking', Object.values(nextErrors)[0])
       return
     }
 
@@ -157,8 +220,9 @@ export default function BookAppointmentPage() {
             </span>
             <h3>{bookedAppointment.appointmentNo}</h3>
             <p>
-              {bookedAppointment.doctorName} · {formatDate(bookedAppointment.date)} ·{' '}
-              {bookedAppointment.timeSlot}
+              {selectedDoctor?.name || bookedAppointment.doctorName} ·{' '}
+              {formatDate(bookedAppointment.date)} · {formatSlotLabel(bookedAppointment.timeSlot)} ·{' '}
+              {formatCurrency(bookedAppointment.fee)}
             </p>
             <button
               type="button"
@@ -177,19 +241,9 @@ export default function BookAppointmentPage() {
   if (loadingDoctors) {
     return (
       <div className="page">
-        <div className="page-header">
-          <div>
-            <span className="eyebrow">
-              <CalendarDays size={13} />
-              New booking
-            </span>
-            <h1 className="page-title">Book an appointment</h1>
-            <p className="page-subtitle">Preparing available doctors…</p>
-          </div>
-        </div>
         <div className="panel">
           <div className="loading-block">
-            <Spinner size={30} />
+            <Spinner size={28} />
             Loading doctors and availability…
           </div>
         </div>
@@ -199,64 +253,83 @@ export default function BookAppointmentPage() {
 
   return (
     <div className="page">
-      <div className="page-header">
-        <div>
-          <span className="eyebrow">
-            <Sparkles size={13} />
-            New booking
-          </span>
-          <h1 className="page-title">Book an appointment</h1>
-          <p className="page-subtitle">
-            Choose your doctor, pick a convenient slot, and confirm your visit in seconds.
-          </p>
-        </div>
-        <span className="chip-inline">
-          <CheckCircle2 size={15} />
-          Instant confirmation
-        </span>
-      </div>
-
       {loadError && (
-        <div className="form-alert" role="alert" style={{ marginBottom: '18px' }}>
+        <div className="form-alert" role="alert" style={{ marginBottom: '16px' }}>
           <CircleAlert size={17} style={{ flexShrink: 0 }} />
           <span>{loadError}</span>
         </div>
       )}
 
+      <div className="booking-top-bar">
+        <span className="instant-confirm-pill">
+          <Clock size={14} />
+          Instant confirmation
+        </span>
+      </div>
+
       <form className="booking-layout" onSubmit={handleSubmit} noValidate>
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <section className="booking-section">
-            <div className="booking-section-head">
-              <span className="step-num">1</span>
-              <div>
-                <h3>Select a doctor</h3>
-                <p>Choose from our specialists</p>
+        <div className="booking-steps-stack">
+          {/* Step 1: Select a Doctor */}
+          <section className="card booking-card-step">
+            <div className="step-card-header">
+              <div className="booking-section-head">
+                <span className="step-num">1</span>
+                <div>
+                  <h3>Select a Doctor</h3>
+                  <p>Choose from our specialists</p>
+                </div>
+              </div>
+              <div className="input-wrap doctor-search-inline">
+                <span className="input-icon">
+                  <Search size={15} />
+                </span>
+                <input
+                  type="search"
+                  className="input has-icon"
+                  placeholder="Search doctor..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value)
+                    const match = doctors.find(
+                      (d) =>
+                        d.name.toLowerCase().includes(e.target.value.trim().toLowerCase()) ||
+                        d.specialization.toLowerCase().includes(e.target.value.trim().toLowerCase()),
+                    )
+                    if (match) setSelectedDoctorId(match.id)
+                  }}
+                  aria-label="Search doctor"
+                />
               </div>
             </div>
 
-            <div className="field">
-              <label className="field-label" htmlFor="doctor">
+            <div className="field" style={{ marginTop: '14px' }}>
+              <label className="field-label" htmlFor="doctor-select">
                 Doctor
               </label>
-              <select
-                id="doctor"
-                className={`select${errors.doctor ? ' invalid' : ''}`}
-                value={selectedDoctorId}
-                onChange={(event) => {
-                  setSelectedDoctorId(event.target.value)
-                  clearError('doctor')
-                }}
-                aria-invalid={Boolean(errors.doctor)}
-              >
-                <option value="" disabled>
-                  Select a doctor
-                </option>
-                {doctors.map((doctor) => (
-                  <option key={doctor.id} value={doctor.id}>
-                    {doctor.name} — {doctor.specialization}
+              <div className="input-wrap">
+                <span className="input-icon">
+                  <Stethoscope size={17} />
+                </span>
+                <select
+                  id="doctor-select"
+                  className={`select has-icon${errors.doctor ? ' invalid' : ''}`}
+                  value={selectedDoctorId}
+                  onChange={(e) => {
+                    setSelectedDoctorId(e.target.value)
+                    clearError('doctor')
+                  }}
+                >
+                  <option value="" disabled>
+                    Select a doctor
                   </option>
-                ))}
-              </select>
+                  {filteredDoctors.map((doc) => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.name} — {doc.specialization}
+                      {!doc.isAvailable ? ' (Unavailable)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
               {errors.doctor && (
                 <span className="field-error">
                   <CircleAlert size={13} />
@@ -265,114 +338,180 @@ export default function BookAppointmentPage() {
               )}
             </div>
 
-            {selectedDoctor ? (
-              <div className="doctor-info" style={{ marginTop: '18px' }}>
-                <div className="doctor-info-head">
-                  <span className="doctor-avatar">
-                    <Stethoscope size={24} />
-                  </span>
-                  <div>
-                    <div className="doctor-name">{selectedDoctor.name}</div>
-                    <div className="doctor-spec">
-                      {selectedDoctor.specialization} · {selectedDoctor.experience} yrs exp
+            {selectedDoctor && (
+              <div className="doctor-spotlight-card">
+                <div className="doctor-spotlight-photo">
+                  {selectedDoctor.photoUrl ? (
+                    <img src={selectedDoctor.photoUrl} alt={selectedDoctor.name} />
+                  ) : (
+                    <div className="doctor-spotlight-placeholder">
+                      <Stethoscope size={32} />
+                    </div>
+                  )}
+                </div>
+
+                <div className="doctor-spotlight-info">
+                  <div className="doctor-spotlight-top">
+                    <div>
+                      <div className="doctor-spotlight-name">{selectedDoctor.name}</div>
+                      <div className="doctor-spotlight-sub">
+                        {selectedDoctor.specialization} · {selectedDoctor.experience} Yrs exp
+                        {!selectedDoctor.isAvailable && (
+                          <span className="unavail-inline-tag">Unavailable</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <span className="doctor-rating-pill">
+                      <Star size={14} fill="#ea7a12" color="#ea7a12" />
+                      <strong>
+                        {selectedDoctor.totalRatings > 0
+                          ? selectedDoctor.averageRating.toFixed(1)
+                          : 'New'}
+                      </strong>
+                      <span>
+                        ({selectedDoctor.totalRatings} review
+                        {selectedDoctor.totalRatings === 1 ? '' : 's'})
+                      </span>
+                    </span>
+                  </div>
+
+                  <div className="doctor-spotlight-meta">
+                    <div className="spotlight-meta-item">
+                      <span className="spotlight-meta-label">
+                        <IndianRupee size={12} />
+                        CONSULTATION FEE
+                      </span>
+                      <span className="spotlight-meta-value">
+                        {formatCurrency(selectedDoctor.consultationFee)}
+                      </span>
+                    </div>
+                    <div className="spotlight-meta-divider" />
+                    <div className="spotlight-meta-item">
+                      <span className="spotlight-meta-label">
+                        <MapPin size={12} />
+                        LOCATION
+                      </span>
+                      <span className="spotlight-meta-value">
+                        {selectedDoctor.location}
+                      </span>
                     </div>
                   </div>
                 </div>
-
-                <div className="doctor-info-grid">
-                  <div className="info-tile">
-                    <span className="info-tile-label">
-                      <IndianRupee size={12} />
-                      Consultation fee
-                    </span>
-                    <span className="info-tile-value">
-                      {formatCurrency(selectedDoctor.consultationFee)}
-                    </span>
-                  </div>
-                  <div className="info-tile">
-                    <span className="info-tile-label">
-                      <Building2 size={12} />
-                      Location
-                    </span>
-                    <span className="info-tile-value small">{selectedDoctor.location}</span>
-                  </div>
-                  <div className="info-tile wide">
-                    <span className="info-tile-label">
-                      <Clock size={12} />
-                      Availability
-                    </span>
-                    <span className="info-tile-value small">{selectedDoctor.availability}</span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="summary-empty" style={{ marginTop: '18px' }}>
-                Select a doctor to view their fee and availability.
               </div>
             )}
           </section>
 
-          <section className="booking-section">
-            <div className="booking-section-head">
-              <span className="step-num">2</span>
-              <div>
-                <h3>Pick a date</h3>
-                <p>Appointments are available from today</p>
+          {/* Step 2: Pick a date */}
+          <section className="card booking-card-step">
+            <div className="step-card-header">
+              <div className="booking-section-head">
+                <span className="step-num">2</span>
+                <div>
+                  <h3>Pick a date</h3>
+                  <p>Appointments are available from today</p>
+                </div>
               </div>
+              <button
+                type="button"
+                className="view-calendar-btn"
+                onClick={() => {
+                  setShowCalendarInput((v) => !v)
+                  setTimeout(() => dateInputRef.current?.showPicker?.(), 50)
+                }}
+              >
+                <CalendarDays size={15} />
+                View Calendar
+                <ChevronRight size={15} />
+              </button>
             </div>
-            <div className="field">
-              <label className="field-label" htmlFor="date">
-                Appointment date
-              </label>
-              <div className="input-wrap">
-                <span className="input-icon">
-                  <CalendarDays size={18} />
-                </span>
+
+            <div className="date-strip" role="group" aria-label="Upcoming dates">
+              {upcomingDays.map((day) => {
+                const active = date === day.iso
+                return (
+                  <button
+                    key={day.iso}
+                    type="button"
+                    className={`date-pill${active ? ' selected' : ''}`}
+                    onClick={() => {
+                      setDate(day.iso)
+                      clearError('date')
+                    }}
+                    aria-pressed={active}
+                  >
+                    <span className="date-pill-day">{day.weekday}</span>
+                    <span className="date-pill-num">{day.dayLabel}</span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {showCalendarInput && (
+              <div className="field" style={{ marginTop: '12px', maxWidth: '240px' }}>
                 <input
+                  ref={dateInputRef}
                   id="date"
                   type="date"
-                  className={`input has-icon${errors.date ? ' invalid' : ''}`}
+                  className={`input${errors.date ? ' invalid' : ''}`}
                   min={todayISO()}
                   value={date}
-                  onChange={(event) => {
-                    setDate(event.target.value)
+                  onChange={(e) => {
+                    setDate(e.target.value)
                     clearError('date')
                   }}
-                  aria-invalid={Boolean(errors.date)}
                 />
               </div>
-              {errors.date && (
-                <span className="field-error">
-                  <CircleAlert size={13} />
-                  {errors.date}
-                </span>
-              )}
-            </div>
+            )}
+            {errors.date && (
+              <span className="field-error" style={{ marginTop: '8px' }}>
+                <CircleAlert size={13} />
+                {errors.date}
+              </span>
+            )}
           </section>
 
-          <section className="booking-section">
-            <div className="booking-section-head">
+          {/* Step 3: Choose a time slot */}
+          <section className="card booking-card-step">
+            <div className="booking-section-head" style={{ marginBottom: '14px' }}>
               <span className="step-num">3</span>
               <div>
-                <h3>Select a time slot</h3>
-                <p>All times are in clinic local time</p>
+                <h3>Choose a time slot</h3>
+                <p>Select your preferred clinic time</p>
               </div>
             </div>
-            <div className="slot-grid" role="group" aria-label="Time slots">
-              {TIME_SLOTS.map((slot) => (
+
+            <div className="slot-pills-row" role="group" aria-label="Time slots">
+              {visibleSlots.map((slot) => (
                 <button
-                  type="button"
                   key={slot}
-                  className={`slot${timeSlot === slot ? ' selected' : ''}`}
+                  type="button"
+                  className={`slot-pill${timeSlot === slot ? ' selected' : ''}`}
                   onClick={() => {
                     setTimeSlot(slot)
                     clearError('timeSlot')
                   }}
                   aria-pressed={timeSlot === slot}
                 >
-                  {slot}
+                  {formatSlotLabel(slot)}
                 </button>
               ))}
+              {TIME_SLOTS.length > 5 && (
+                <button
+                  type="button"
+                  className="slot-pill slot-more-btn"
+                  onClick={() => setShowAllSlots((v) => !v)}
+                >
+                  {showAllSlots ? 'Fewer Slots' : 'More Slots'}
+                  <ChevronDown
+                    size={15}
+                    style={{
+                      transform: showAllSlots ? 'rotate(180deg)' : 'none',
+                      transition: 'transform 0.15s ease',
+                    }}
+                  />
+                </button>
+              )}
             </div>
             {errors.timeSlot && (
               <span className="field-error" style={{ marginTop: '10px' }}>
@@ -382,12 +521,13 @@ export default function BookAppointmentPage() {
             )}
           </section>
 
-          <section className="booking-section">
-            <div className="booking-section-head">
+          {/* Step 4: Visit type */}
+          <section className="card booking-card-step">
+            <div className="booking-section-head" style={{ marginBottom: '14px' }}>
               <span className="step-num">4</span>
               <div>
                 <h3>Visit type</h3>
-                <p>Choose how you&apos;d like to consult</p>
+                <p>Choose in-person or video consultation</p>
               </div>
             </div>
             <div className="visit-toggle">
@@ -402,7 +542,7 @@ export default function BookAppointmentPage() {
                     aria-pressed={visitType === option.value}
                   >
                     <span className="visit-option-icon">
-                      <Icon size={20} />
+                      <Icon size={19} />
                     </span>
                     <span>
                       <span className="visit-option-title">{option.label}</span>
@@ -415,9 +555,10 @@ export default function BookAppointmentPage() {
           </section>
         </div>
 
-        <aside className="card summary">
+        {/* Right Column: Booking Summary */}
+        <aside className="card summary booking-summary-card">
           <div className="summary-head">
-            <span className="step-num">
+            <span className="step-num summary-icon-box">
               <ClipboardList size={16} />
             </span>
             <h3>Booking summary</h3>
@@ -436,14 +577,16 @@ export default function BookAppointmentPage() {
                 <CalendarDays size={15} />
                 Date
               </span>
-              <span className="value">{date ? formatDate(date) : 'Not selected'}</span>
+              <span className="value">{formatSummaryDate(date)}</span>
             </div>
             <div className="summary-row">
               <span className="label">
                 <Clock size={15} />
                 Time
               </span>
-              <span className="value">{timeSlot || 'Not selected'}</span>
+              <span className="value">
+                {timeSlot ? formatSlotLabel(timeSlot) : 'Not selected'}
+              </span>
             </div>
             <div className="summary-row">
               <span className="label">
@@ -456,35 +599,42 @@ export default function BookAppointmentPage() {
             </div>
           </div>
 
-          <div className="summary-divider" />
-
-          <div className="fee-box">
-            <div className="fee-box-row">
+          <div className="summary-fee-card">
+            <div className="summary-fee-row">
               <span>Consultation fee</span>
-              <span>{formatCurrency(selectedDoctor?.consultationFee ?? 0)}</span>
+              <strong>{formatCurrency(selectedDoctor?.consultationFee ?? 0)}</strong>
             </div>
             {visitType === 'video' && (
-              <div className="fee-box-row">
+              <div className="summary-fee-row" style={{ marginTop: '6px' }}>
                 <span>Video discount (20%)</span>
                 <span className="save">− {formatCurrency(videoSavings)}</span>
               </div>
             )}
-            <div className="fee-total">
-              <span className="fee-total-label">Payable now</span>
-              <span className="fee-total-value">{formatCurrency(payableFee)}</span>
+          </div>
+
+          <div className="payable-highlight-box">
+            <div className="payable-highlight-top">
+              <span className="payable-label">
+                <Wallet size={16} />
+                Payable now
+              </span>
+              <span className="payable-amount">{formatCurrency(payableFee)}</span>
             </div>
-            <div className="fee-note">
-              <IndianRupee size={12} />
-              {visitType === 'video'
-                ? 'Video consults are billed at 80% of the standard fee.'
-                : 'Pay at the clinic after your consultation.'}
+            <div className="payable-note">
+              <Info size={13} />
+              <span>
+                {visitType === 'video'
+                  ? 'Video consults are billed at 80% of the standard fee.'
+                  : 'Pay at the clinic after your consultation.'}
+              </span>
             </div>
           </div>
 
           <button
             type="submit"
             className="btn btn-primary btn-lg btn-block"
-            disabled={submitting || !selectedDoctor}
+            style={{ borderRadius: '999px', marginTop: '16px' }}
+            disabled={submitting || !selectedDoctor || !selectedDoctor.isAvailable}
           >
             {submitting ? (
               <>
@@ -499,8 +649,8 @@ export default function BookAppointmentPage() {
             )}
           </button>
 
-          <div className="chip-inline" style={{ marginTop: '14px', justifyContent: 'center' }}>
-            <MapPin size={13} />
+          <div className="summary-footer-note">
+            <ShieldCheck size={14} />
             Free cancellation before check-in
           </div>
         </aside>

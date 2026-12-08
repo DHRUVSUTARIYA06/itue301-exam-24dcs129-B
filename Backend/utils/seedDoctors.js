@@ -1,45 +1,41 @@
 import Doctor from '../models/Doctor.js';
 
-const DEFAULT_DOCTORS = [
+export const DEFAULT_DOCTORS = [
   {
-    name: 'Dr. Meera Nair',
-    specialization: 'Cardiologist',
-    consultationFee: 1200,
-    experience: 14,
-    availability: 'Mon – Fri · 9:00 AM – 1:00 PM',
-    location: 'Wing A · Room 204',
+    name: 'Dr. Aarav Mehta',
+    specialization: 'General Physician',
+    consultationFee: 500,
+    isAvailable: true,
+    experience: 10,
+    availability: 'Mon – Sat · 9:00 AM – 1:00 PM',
+    location: 'Wing A · Room 101',
   },
   {
     name: 'Dr. Arjun Rao',
     specialization: 'Dermatologist',
     consultationFee: 900,
+    isAvailable: true,
     experience: 9,
     availability: 'Mon, Wed, Fri · 10:00 AM – 4:00 PM',
     location: 'Wing B · Room 112',
   },
   {
-    name: 'Dr. Kavya Menon',
-    specialization: 'Pediatrician',
-    consultationFee: 750,
-    experience: 11,
-    availability: 'Tue – Sat · 9:00 AM – 12:30 PM',
-    location: 'Wing A · Room 108',
+    name: 'Dr. Meera Nair',
+    specialization: 'Cardiologist',
+    consultationFee: 1200,
+    isAvailable: true,
+    experience: 14,
+    availability: 'Mon – Fri · 9:00 AM – 1:00 PM',
+    location: 'Wing A · Room 204',
   },
   {
     name: 'Dr. Rohan Iyer',
     specialization: 'Orthopedic Surgeon',
     consultationFee: 1500,
+    isAvailable: false,
     experience: 17,
-    availability: 'Mon – Thu · 2:00 PM – 6:00 PM',
+    availability: 'On leave this week',
     location: 'Wing C · Room 301',
-  },
-  {
-    name: 'Dr. Ananya Gupta',
-    specialization: 'Neurologist',
-    consultationFee: 1800,
-    experience: 12,
-    availability: 'Mon – Fri · 11:00 AM – 3:00 PM',
-    location: 'Wing B · Room 215',
   },
 ];
 

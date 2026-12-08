@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { loginRequest, registerRequest } from '../services/medislotApi.js'
+import {
+  loginRequest,
+  registerDoctorRequest,
+  registerRequest,
+} from '../services/medislotApi.js'
 import { AUTH_STORAGE_KEY, AuthContext } from './auth-context.js'
 
 const EMPTY_AUTH = { user: null, token: null, role: null }
@@ -52,6 +56,14 @@ export function AuthProvider({ children }) {
     [applySession],
   )
 
+  const registerDoctor = useCallback(
+    async (formData, provisioningKey) => {
+      const session = await registerDoctorRequest(formData, provisioningKey)
+      return applySession(session)
+    },
+    [applySession],
+  )
+
   const logout = useCallback(() => {
     setAuth(EMPTY_AUTH)
     localStorage.removeItem(AUTH_STORAGE_KEY)
@@ -75,9 +87,10 @@ export function AuthProvider({ children }) {
       isAuthenticated: Boolean(auth.token),
       login,
       register,
+      registerDoctor,
       logout,
     }),
-    [auth, login, register, logout],
+    [auth, login, register, registerDoctor, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

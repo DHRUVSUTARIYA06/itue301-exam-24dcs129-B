@@ -8,6 +8,7 @@ import {
   EyeOff,
   Lock,
   Mail,
+  Phone,
   ShieldCheck,
   Sparkles,
   Stethoscope,
@@ -20,6 +21,7 @@ import { DEMO_ACCOUNTS } from '../data/mockData.js'
 import Spinner from '../components/Spinner.jsx'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE_PATTERN = /^\d{10}$/
 const CURRENT_YEAR = new Date().getFullYear()
 
 const FEATURES = [
@@ -28,7 +30,7 @@ const FEATURES = [
   { icon: ShieldCheck, text: 'Private, encrypted patient records' },
 ]
 
-const INITIAL_FORM = { name: '', email: '', password: '', confirm: '' }
+const INITIAL_FORM = { name: '', email: '', phone: '', password: '', confirm: '' }
 
 function validate(form, mode) {
   const errors = {}
@@ -43,6 +45,14 @@ function validate(form, mode) {
     errors.email = 'Email is required.'
   } else if (!EMAIL_PATTERN.test(form.email.trim())) {
     errors.email = 'Enter a valid email address.'
+  }
+
+  if (mode === 'register') {
+    if (!form.phone.trim()) {
+      errors.phone = 'Phone number is required.'
+    } else if (!PHONE_PATTERN.test(form.phone.trim())) {
+      errors.phone = 'Phone number must be 10 digits.'
+    }
   }
 
   if (!form.password) {
@@ -72,8 +82,9 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
 
   const isRegister = mode === 'register'
-  const redirectTo =
-    location.state?.from || (role === 'doctor' ? '/doctor' : '/book')
+  const defaultHome =
+    role === 'doctor' ? '/doctor' : role === 'admin' ? '/admin' : '/book'
+  const redirectTo = location.state?.from || defaultHome
 
   if (isAuthenticated) {
     return <Navigate to={redirectTo} replace />
@@ -95,12 +106,12 @@ export default function LoginPage() {
     setMode((current) => (current === 'login' ? 'register' : 'login'))
     setErrors({})
     setFormError('')
-    setForm((current) => ({ ...current, name: '', confirm: '' }))
+    setForm((current) => ({ ...current, name: '', phone: '', confirm: '' }))
   }
 
   const fillDemo = (account) => {
     setMode('login')
-    setForm({ name: '', email: account.email, password: account.password, confirm: '' })
+    setForm({ name: '', email: account.email, phone: '', password: account.password, confirm: '' })
     setErrors({})
     setFormError('')
   }
@@ -121,6 +132,7 @@ export default function LoginPage() {
         const session = await register({
           name: form.name.trim(),
           email: form.email.trim(),
+          phone: form.phone.trim(),
           password: form.password,
         })
         toast.success('Account created', `Welcome to MediSlot, ${session.user.name}.`)
@@ -129,7 +141,12 @@ export default function LoginPage() {
         const session = await login(form.email.trim(), form.password)
         toast.success('Welcome back', `Signed in as ${session.user.name}.`)
         const target =
-          location.state?.from || (session.role === 'doctor' ? '/doctor' : '/book')
+          location.state?.from ||
+          (session.role === 'doctor'
+            ? '/doctor'
+            : session.role === 'admin'
+              ? '/admin'
+              : '/book')
         navigate(target, { replace: true })
       }
     } catch (error) {
@@ -274,6 +291,35 @@ export default function LoginPage() {
               )}
             </div>
 
+            {isRegister && (
+              <div className="field">
+                <label className="field-label" htmlFor="phone">
+                  Phone number
+                </label>
+                <div className="input-wrap">
+                  <span className="input-icon">
+                    <Phone size={18} />
+                  </span>
+                  <input
+                    id="phone"
+                    className={`input has-icon${errors.phone ? ' invalid' : ''}`}
+                    type="tel"
+                    placeholder="9876543210"
+                    value={form.phone}
+                    onChange={updateField('phone')}
+                    autoComplete="tel"
+                    aria-invalid={Boolean(errors.phone)}
+                  />
+                </div>
+                {errors.phone && (
+                  <span className="field-error">
+                    <CircleAlert size={13} />
+                    {errors.phone}
+                  </span>
+                )}
+              </div>
+            )}
+
             <div className="field">
               <label className="field-label" htmlFor="password">
                 Password
@@ -407,7 +453,11 @@ export default function LoginPage() {
                   >
                     <span className="demo-account-info">
                       <span className="demo-account-role">
-                        {account.role === 'doctor' ? 'Doctor account' : 'Patient account'}
+                        {account.role === 'doctor'
+                          ? 'Doctor account'
+                          : account.role === 'admin'
+                            ? 'Admin account'
+                            : 'Patient account'}
                       </span>
                       <span className="demo-account-creds">
                         {account.email} · {account.password}

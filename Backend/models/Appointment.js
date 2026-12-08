@@ -51,6 +51,22 @@ const appointmentSchema = new mongoose.Schema(
       },
       default: 'booked',
     },
+    rating: {
+      type: Number,
+      min: [1, 'Rating must be between 1 and 5.'],
+      max: [5, 'Rating must be between 1 and 5.'],
+      default: null,
+    },
+    review: {
+      type: String,
+      trim: true,
+      maxlength: [1000, 'Review cannot exceed 1000 characters.'],
+      default: '',
+    },
+    ratedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -67,7 +83,9 @@ appointmentSchema.index(
   { doctorId: 1, date: 1, timeSlot: 1 },
   {
     unique: true,
-    partialFilterExpression: { status: { $ne: 'cancelled' } },
+    partialFilterExpression: {
+      status: { $in: ['booked', 'checked-in', 'in-consultation', 'completed'] },
+    },
   },
 );
 
